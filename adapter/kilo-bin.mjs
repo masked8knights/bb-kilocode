@@ -18,6 +18,32 @@ export function isExecutable(candidate) {
 }
 
 /**
+ * How to spawn the kilo CLI on this platform.
+ *
+ * Windows cannot exec the extensionless npm shim (a sh script), and Node
+ * refuses to spawn a .cmd/.bat without a shell; a KILO_BIN pointing at a
+ * real executable keeps spawning directly. Returns the file to spawn and
+ * whether it needs a shell.
+ *
+ * @param {string} bin resolved kilo path
+ * @returns {{ file: string, shell: boolean }}
+ */
+export function kiloSpawnTarget(bin) {
+  if (process.platform !== "win32") return { file: bin, shell: false };
+  const lower = bin.toLowerCase();
+  if (lower.endsWith(".cmd") || lower.endsWith(".bat")) {
+    return { file: bin, shell: true };
+  }
+  if (lower.endsWith(".exe") || !fs.existsSync(`${bin}.cmd`)) {
+    return { file: bin, shell: false };
+  }
+  // The npm shim's sibling .cmd needs a shell; quote it in case the path
+  // ever carries spaces, since a shell spawn joins command and unquoted.
+  const file = bin.includes(" ") ? `"${bin}.cmd"` : `${bin}.cmd`;
+  return { file, shell: true };
+}
+
+/**
  * Absolute path of the kilo CLI, or null when this machine has none.
  *
  * @param {NodeJS.ProcessEnv} [env]

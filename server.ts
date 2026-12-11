@@ -23,10 +23,10 @@ const ADAPTER = [
   path.join(HERE, "..", "adapter", "acp.mjs"),
 ].find((candidate) => fs.existsSync(candidate));
 
-// Kilo's own automatic router. The free entry is first (and therefore the
-// default) because it is the only group that runs on a machine with no Kilo
-// credentials; every other entry of the 300+ model catalog stays reachable
-// through the picker's "more models" group.
+// Kilo's own automatic router, kept as the registration's fallback list:
+// the full catalog is served at runtime by host.ts from the kilo CLI
+// (adapter/catalog.mjs), with per-model reasoning efforts. The free entry
+// is first because it is the only one that runs with no Kilo credentials.
 const PRIMARY_MODELS = [
   "kilo/kilo-auto/free",
   "kilo/kilo-auto/balanced",
@@ -142,9 +142,11 @@ export default async function plugin(bb: BbPluginApi) {
       supportsThreadArchive: false,
       supportsThreadRename: false,
       permissionModes: ["accept-edits", "full"],
-      // One rung: kilo's ACP session exposes a single Effort value
-      // ("thinking") and no per-level thought knob.
-      reasoningLevels: ["medium"],
+      // Kilo's effort names (none/low/medium/high/xhigh/max) match BB's
+      // reasoning levels directly, and the bridge applies the chosen level
+      // as the session's thought-level config option; per-model
+      // availability comes from the host catalog (adapter/catalog.mjs).
+      reasoningLevels: ["none", "low", "medium", "high", "xhigh", "max"],
     },
     composerActions: [],
     completedTurnDisplay: "flat",

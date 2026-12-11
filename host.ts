@@ -60,6 +60,7 @@ import {
   stateDirFrom,
   writeState,
 } from "./adapter/checkpoint.mjs";
+import { getPickerRows } from "./adapter/catalog.mjs";
 import { resolveKiloBin } from "./adapter/kilo-bin.mjs";
 import { healthFor, healthResult, usageResult } from "./adapter/maintenance.mjs";
 
@@ -124,16 +125,19 @@ process.stdout.write = ((chunk: any, ...rest: any[]) => {
   return originalStdoutWrite(chunk, ...(rest as any[]));
 }) as typeof process.stdout.write;
 
-// Kilo Auto catalog mirrored from server.ts (models.scope: "host"). Without
-// this interception the generic ACP bridge forwards model/list to kilo's
-// ACP server, which answers with no usable catalog and the picker collapses
-// to a single "Agent default" entry.
+// Without host.ts's model/list interception the generic ACP bridge forwards
+// model/list to kilo's ACP server, which answers with no usable catalog and
+// the picker collapses to a single "Agent default" entry. With it, the
+// picker shows Kilo's real catalog, parsed from "kilo models --verbose" by
+// adapter/catalog.mjs, with each model's own reasoning efforts. The Kilo
+// Auto presets below are only the fallback for a machine where that spawn
+// fails or the CLI is missing.
 const MEDIUM = {
   reasoningEffort: "medium",
   description: "Provider default",
 } as const;
 
-const PRIMARY_MODELS: { id: string; displayName: string; description: string; isDefault: boolean }[] = [
+const FALLBACK_MODELS: { id: string; displayName: string; description: string; isDefault: boolean }[] = [
   { id: "kilo/kilo-auto/free", displayName: "Kilo Auto Free", description: "Kilo's automatic router on the free tier — runs without signing in.", isDefault: true },
   { id: "kilo/kilo-auto/balanced", displayName: "Kilo Auto Balanced", description: "Automatic routing balanced across cost and capability.", isDefault: false },
   { id: "kilo/kilo-auto/frontier", displayName: "Kilo Auto Frontier", description: "Automatic routing to Kilo's strongest available models.", isDefault: false },
@@ -240,6 +244,29 @@ function parseLine(line: string): any | null {
   }
 }
 
+// The catalog spawn takes a moment and model/list must still answer when it
+// fails: cached rows when we have them, the Kilo Auto presets otherwise.
+async function answerModelList(id: string | number) {
+  let rows = null;
+  try {
+    rows = await getPickerRows();
+  } catch {
+    rows = null;
+  }
+  const models =
+    rows ??
+    FALLBACK_MODELS.map((m) => ({
+      id: m.id,
+      model: m.id,
+      displayName: m.displayName,
+      description: m.description,
+      supportedReasoningEfforts: [MEDIUM],
+      defaultReasoningEffort: "medium" as const,
+      isDefault: m.isDefault,
+    }));
+  sendResult(id, { models });
+}
+
 const bridge = experimental_defineProviderBridge({
   handleLine: (line) => {
     const parsed = parseLine(line);
@@ -256,17 +283,7 @@ const bridge = experimental_defineProviderBridge({
           return;
         }
         if (parsed.method === "model/list") {
-          sendResult(id, {
-            models: PRIMARY_MODELS.map((m) => ({
-              id: m.id,
-              model: m.id,
-              displayName: m.displayName,
-              description: m.description,
-              supportedReasoningEfforts: [MEDIUM],
-              defaultReasoningEffort: "medium",
-              isDefault: m.isDefault,
-            })),
-          });
+          void answerModelList(id);
           return;
         }
         if (interceptIncoming(parsed)) return;

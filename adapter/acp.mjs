@@ -42,7 +42,7 @@ import { fileURLToPath } from "node:url";
 
 import { readState, removeState, stateDirFrom, writeState } from "./checkpoint.mjs";
 import { cloneSession } from "./rewind.mjs";
-import { resolveKiloBin } from "./kilo-bin.mjs";
+import { kiloSpawnTarget, resolveKiloBin } from "./kilo-bin.mjs";
 
 // ---------------------------------------------------------------------------
 // logging — stdout is the ACP channel, so diagnostics go to a file
@@ -74,9 +74,11 @@ if (argv.length > 0 && ["--version", "-v", "-V"].includes(argv[0])) {
     process.stderr.write(`${KILO_MISSING}\n`);
     process.exit(1);
   }
-  const probe = spawnSync(bin, ["--version"], {
+  const target = kiloSpawnTarget(bin);
+  const probe = spawnSync(target.file, ["--version"], {
     stdio: ["ignore", "inherit", "inherit"],
     env: process.env,
+    shell: target.shell,
   });
   if (probe.error) {
     process.stderr.write(`${KILO_MISSING}\n`);
@@ -304,7 +306,12 @@ function observePromptSettled(sessionId) {
 // ---------------------------------------------------------------------------
 log("starting", { kilo: kiloBin, adapter: fileURLToPath(import.meta.url) });
 
-const child = spawn(kiloBin, ["acp"], { stdio: ["pipe", "pipe", "pipe"], env: process.env });
+const target = kiloSpawnTarget(kiloBin);
+const child = spawn(target.file, ["acp"], {
+  stdio: ["pipe", "pipe", "pipe"],
+  env: process.env,
+  shell: target.shell,
+});
 
 child.on("error", (error) => {
   const detail = String((error && error.message) || error);

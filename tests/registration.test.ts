@@ -110,7 +110,7 @@ describe("provider registration", () => {
       supportsThreadArchive: false,
       supportsThreadRename: false,
       permissionModes: ["accept-edits", "full"],
-      reasoningLevels: ["medium"],
+      reasoningLevels: ["none", "low", "medium", "high", "xhigh", "max"],
     });
     expect(declaration.composerActions).toEqual([]);
     expect(declaration.completedTurnDisplay).toBe("flat");
