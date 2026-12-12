@@ -366,6 +366,23 @@ function forwardToChild(line) {
   if (child.stdin.writable) child.stdin.write(line);
 }
 
+function nudgeChildStdin() {
+  // Windows: kilo acp's embedded server stalls waiting on stdin until it is
+  // nudged, so a forwarded prompt never starts (Kilo-Org/kilocode#10768:
+  // initialize and session/new answer, but session/prompt produces no
+  // result and no session/update). A blank line written to the child's
+  // stdin shortly after the prompt unblocks the turn; the ACP line parser
+  // ignores blank lines, so a nudge is harmless at any point. Two nudges
+  // cover a slow start.
+  if (process.platform !== 'win32') return;
+  for (const delayMs of [1_500, 6_000]) {
+    const timer = setTimeout(() => {
+      if (child.stdin.writable) child.stdin.write("\n");
+    }, delayMs);
+    if (typeof timer.unref === 'function') timer.unref();
+  }
+}
+
 function forwardToBridge(line) {
   process.stdout.write(line);
 }
@@ -538,6 +555,7 @@ function handleBridgeLine(line) {
         }
       }
       forwardToChild(line);
+      nudgeChildStdin();
       return;
     }
   }
