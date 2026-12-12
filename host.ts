@@ -264,7 +264,12 @@ async function answerModelList(id: string | number) {
       defaultReasoningEffort: "medium" as const,
       isDefault: m.isDefault,
     }));
-  sendResult(id, { models });
+  // bb's server validates the model/list result against a schema that
+  // requires both arrays: a reply carrying `models` alone is rejected as
+  // command_failed and the picker falls back to the registration list. The
+  // generic bridge sends the same shape (models plus an empty
+  // selectedOnlyModels) when no primary subset is declared, so mirror it.
+  sendResult(id, { models, selectedOnlyModels: [] });
 }
 
 const bridge = experimental_defineProviderBridge({
